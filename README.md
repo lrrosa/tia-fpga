@@ -126,8 +126,8 @@ sideways. The two sets of rows face opposite ways:
 | y (mm) | Row | Side | Faces |
 |---|---|---|---|
 | 5.84 | J1 — Tang Nano **J6** | F.Cu | socket, **up** |
-| 9.65 | J2 — TIA pins 1–20 | **B.Cu** | pins, **down** into the socket |
-| 24.89 | J3 — TIA pins 21–40 | **B.Cu** | pins, **down** |
+| 9.65 | J3 — TIA pins 21–40 | **B.Cu** | pins, **down** into the socket |
+| 24.89 | J2 — TIA pins 1–20 | **B.Cu** | pins, **down** |
 | 28.70 | J4 — Tang Nano **J5** | F.Cu | socket, **up** |
 
 Both pitches land on the 2.54 mm grid: the DIP-40 rows 15.24 mm apart, the Tang
@@ -142,8 +142,8 @@ beside them, and the channel's decoupling in the bottom margin.
 |---|---|
 | Size | 61.6 × 34.54 mm, 2 layers |
 | Components | 24 — SOIC/SOT-23 logic, 0805 capacitors, one diode, through-hole connectors |
-| Routing | 534 segments, 39 vias, 1.48 m of copper |
-| Ground | B.Cu pour, 759 mm² in two islands, tied together by track |
+| Routing | 640 segments, 48 vias, 1.84 m of copper |
+| Ground | B.Cu pour, 721 mm² in four islands, tied together by track |
 | Track / clearance | 0.18 mm / 0.13 mm |
 | **DRC** | **0 violations, 0 unconnected pads** |
 
@@ -158,9 +158,10 @@ the socket pin beyond it. Solved as an assignment problem (Hungarian, over the
 of that and keeps the colour clock off the FPGA's general routing.
 
 The sum is what the module's own geometry allows: J5 carries 22 of the 29
-signals and sits on the row *away* from the TIA's pins 1–20, so most of the bus
-crosses the channel whatever the assignment does. Solving it still beats the
-alternative — the same signals laid out by hand come to 685 mm.
+signals, and the buffer or gate each one reaches sits in the channel between the
+two TIA rows, so most of the bus crosses that channel whatever the assignment
+does. Solving it still beats the alternative — the same signals laid out by hand
+come to 685 mm.
 
 Rev A measured the distance to the TIA pin itself, which left out the detour
 through the buffers: its data and chip-select lines crossed the board twice.
@@ -209,13 +210,19 @@ Three assembly points that are easy to get wrong:
   pins** — square header pins damage a DIP socket.
 - **U5–U9, C7–C10 and D1 carry their designators on the back silkscreen**,
   right behind each part: the top margin has no room for them on the front.
-- **The module goes in component side up, USB-C end to the left** — see below.
+- **The module goes in component side up, USB-C end to the left** — the front
+  silkscreen now says so beside each socket, so the board can be assembled
+  without the README: `1 ◀ USB-C … TANG NANO 9K … HDMI ▶ 24` under J1 and
+  `1 ◀ USB-C … COMPONENT SIDE UP … HDMI ▶ 24` over J4, with `J6` and `J5` out
+  in the margins beyond each socket. See
+  [Which row is which](#which-row-is-which).
 - **The back silkscreen carries the licence notice** — `CERN-OHL-S v2`,
   `LRRosa 2026` and `github.com/lrrosa/tia-fpga`, between the two rows of TIA
   pins. The licence asks for it to travel with the board; keep it on a respin.
 - **Pin 1 of the TIA is at the half-moon end.** The back carries that half moon,
   keyed like the chip's own package, and the numbers 1, 20, 21 and 40 beside the
-  corner pads; the front repeats 1 and 40.
+  corner pads; the front repeats 1 and 40. The module's sockets are numbered
+  separately, 1 and 24, in the strip that runs alongside each of them.
 
 ### Which row is which
 
@@ -224,6 +231,16 @@ dimension drawing, `Tang_Nano_9K_3672_size`. Pin 1 of both rows is at the USB-C
 end, 2.55 mm from that edge; the HDMI connector is at the other end and
 overhangs this board by about 7.5 mm, with a millimetre of module sticking out
 at the USB end as well. Both hang in free air, 20 mm above the console.
+
+The front silkscreen carries all of this. Each socket has a strip along its
+inner edge, and both read the same way: `1 ◀ USB-C` at the left end, `HDMI ▶ 24`
+at the right, and one line in the middle — `TANG NANO 9K` above the TIA pins,
+`COMPONENT SIDE UP` below them. The row names, `J6` and `J5`, sit out in the
+margins past each socket instead, where the middle of the board is already
+busy. The `1` and `24` are the module header's own pin numbers, not the TIA's —
+the TIA's 1 and 40 sit on the other side of each pad row. Three independent
+facts are printed there, and the module can only go in one way that satisfies
+all three.
 
 Looking down at the module with the USB-C end on the left, **J6 is the upper
 row and J5 the lower one**, so J1 takes J6 and J4 takes J5. Three things say so
@@ -235,6 +252,22 @@ wires to `F_OSC`.
 
 Rev A and the first cut of rev B had both of these wrong — 20.32 mm, and the
 rows the other way round. Nothing was ever fabricated from them.
+
+### The DIP-40 was mirrored, and is not any more
+
+Until 2026-09-20 the board carried TIA pins 1–20 on the **upper** row with the
+half moon on the left. That is impossible for a real DIP: seen from the top with
+the key at the left, pin 1 is at the **bottom** left — KiCad's own
+`Package_DIP/DIP-40_W15.24mm` puts pin 1 at (0,0), 1→20 running +y, 21 at
+(15.24, 48.26) and 40 at (15.24, 0). Taking u = pin1→pin20 and v = pin1→pin40,
+the cross product is negative for a real DIP and was positive here: a mirror,
+which no rotation undoes. The board would not have worked in a console.
+
+The silkscreen numbers were never the bug — they described the copper
+faithfully. The fix swapped the two rows (J2 to y 24.89, J3 to y 9.65), which
+keeps every signal's **x** and so leaves the pin assignment above untouched, and
+the board was re-routed from scratch. The check that misses this is "pin 21 is
+opposite pin 20" — true in both the correct board and the mirrored one.
 
 The DIP-40 row spacing (15.24 mm) is fixed by the package and is not a guess.
 

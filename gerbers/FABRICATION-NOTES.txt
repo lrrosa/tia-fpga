@@ -36,13 +36,18 @@ FILES (Gerber X2 + Excellon)
 
 ASSEMBLY NOTE (not the fab's problem, but it matters)
   J2 and J3 mount on the BACK with their pins facing DOWN - they plug into the
-  TIA's DIP-40 socket. J1 and J4 are sockets on the FRONT, facing UP. Use ROUND
+  TIA's DIP-40 socket. J2 carries TIA pins 1-20 and sits on the LOWER row
+  (y 24.89); J3 carries 21-40 on the upper row (y 9.65). J1 and J4 are sockets on the FRONT, facing UP. Use ROUND
   MACHINED pins for J2/J3: square header pins damage a DIP socket.
 
   The Tang Nano 9K goes in component side UP with its USB-C end on the left,
   pin 1 of both its rows at that end. J1 takes the module's J6 row (the one
   with 5V, GND and 3V3) and J4 takes J5. The rows are 22.86 mm apart, from
-  Sipeed's own dimension drawing.
+  Sipeed's own dimension drawing. The front silkscreen prints all of it. Along
+  the inner edge of each socket: pin 1 and an arrow to the USB-C end at the
+  left, an arrow to the HDMI end and pin 24 at the right, and COMPONENT SIDE UP
+  in the middle of the lower strip. The row names, J6 and J5, are out in the
+  margins past each socket.
 
   U5, U6-U9 (SOT-23-6), C7-C10 and D1 sit in the top margin of the front. Their
   designators are on the BACK silkscreen, right behind each part: there is no
@@ -54,7 +59,9 @@ ASSEMBLY NOTE (not the fab's problem, but it matters)
 
   ORIENTATION: the back carries a half moon at the end where the TIA's pin 1
   and pin 40 sit, the way the chip's own package is keyed, plus the pin numbers
-  1, 20, 21 and 40 beside the corner pads. The front repeats 1 and 40.
+  1, 20, 21 and 40 beside the corner pads. The front repeats 1 and 40, and
+  numbers the module's sockets 1 and 24 in the strip alongside each of them -
+  those are the module header's numbers, not the TIA's.
 
 DRC
   Verified with KiCad 10.0.4: 0 violations, 0 unconnected pads.
