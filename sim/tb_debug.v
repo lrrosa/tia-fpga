@@ -61,6 +61,8 @@ module tb_debug;
     always #1 clk = ~clk;
 
     integer n_rise = 0, n_fall = 0, nwr = 0, show_writes = 0, k = 0;
+    integer phi2_votes, j;
+    reg     phi2_wiring = 1'b0;
 
     always @(posedge clk) begin
         if (dut.ce_rise) n_rise = n_rise + 1;
@@ -106,6 +108,18 @@ module tb_debug;
         $fclose(fd);
         $display("loaded %0d records", nrec);
 
+        // Drive the core exactly as tb_trace does, or the state printed below
+        // is not the state the mismatch came from. With the console's wiring
+        // of CLK2 the record in which it falls already shows the next cycle,
+        // while the die latched the old one, so the bus is held while CLK2 is
+        // low -- which is what the die's own latch does.
+        phi2_votes = 0;
+        for (j = 1; j < nrec && j < 4000; j = j + 1)
+            if (t_clk2[j] === t_ph0[j-1]) phi2_votes = phi2_votes + 1;
+        phi2_wiring = (2 * phi2_votes > (nrec < 4000 ? nrec : 4000));
+        $display("clock wiring: %0s", phi2_wiring ? "PHI2 on CLK2, as on the console"
+                                                  : "CLK1OUT on CLK2, as upstream Sim2600");
+
         rst_n = 1'b0;
         repeat (8) @(posedge clk);
         #0.2;
@@ -113,9 +127,13 @@ module tb_debug;
 
         $display("rec    hq     hbl| p0cnt  scan en grp0 colup0 px0| p1cnt  scan en grp1 colup1 px1| lum r/d col r/d");
         for (k = align; k < nrec; k = k + 1) begin
-            clk0 = t_clk0[k]; clk2 = t_clk2[k]; rw = t_rw[k];
-            cs0_n = t_cs0[k]; cs3_n = t_cs3[k]; ab = t_ab[k];
-            db_in = t_db[k];  inpt = t_inpt[k];
+            clk0 = t_clk0[k]; clk2 = t_clk2[k];
+            if (!phi2_wiring || t_clk2[k]) begin
+                rw = t_rw[k];
+                cs0_n = t_cs0[k]; cs3_n = t_cs3[k]; ab = t_ab[k];
+                db_in = t_db[k];
+            end
+            inpt = t_inpt[k];
             repeat (OVERSAMPLE) @(posedge clk);
             #0.2;
 

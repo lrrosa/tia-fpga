@@ -29,7 +29,10 @@ python sim/run.py
 That builds the core with Icarus Verilog and replays every trace in
 `sim/traces/` and `sim/traces/local/`, then the same cartridges recorded with
 the console's wiring of the TIA's Φ2 pin, in `sim/traces/phi2/` and
-`sim/traces/local/phi2/` (see *Which clock the TIA sees*). It takes a few
+`sim/traces/local/phi2/` (see *Which clock the TIA sees*). Each
+console-wired trace then goes through `tb_board.v` as well, which checks the
+board around the core rather than the core itself (see *The board around the
+core*); `--no-board` leaves that out. It takes a few
 minutes; `--align 0` skips the alignment search and makes it quicker.
 
 The `local` directories are different on purpose. `sim/traces/` holds traces
@@ -44,7 +47,10 @@ locally with the commands under *Generating a trace*.
 Every trace is recorded twice from the same cartridge: once with Sim2600 as it
 comes, and once with CLK2 wired the way the console wires it. "Match" means
 every pin at every half clock scored — Φ0, RDY, composite sync, blanking,
-luminance, colour, the data bus drivers and both audio pads.
+luminance, colour, the data bus drivers and both audio pads. Every one of
+those counts is in the PASS decision: a counter that is printed but not tested
+is a pin nobody is checking, and blanking and the two sound pads were once
+left out, so an inverted audio DAC still reported a match.
 
 | trace | what it exercises | half clocks scored | Sim2600's wiring | console's wiring |
 |---|---|---:|:---:|:---:|
@@ -63,6 +69,16 @@ luminance, colour, the data bus drivers and both audio pads.
 
 The suite reports FAIL on a single mismatched half clock, with no tolerance
 anywhere, so a regression on any pin of any trace shows at once.
+
+**A recording has to be long enough to reach the end of its cartridge**, and
+working that out used to be a guess: one line per WSYNC plus a fixed allowance
+for the start-up code, which undercounts whenever the code between two WSYNCs
+overruns a line. Every trace in the set stopped short — `collisions` never
+reached its input ports, `hmove` never strobed HMCLR, and `hmove` never gave
+`$F0` an HMOVE at all, because the loop strobes before writing the value it
+will use next. `tests.py` counts CPU cycles now (`tia.wsync` for the stall,
+`tia.half_clocks` for the answer), so the length is a calculation; re-record
+the set after changing a cartridge, or the trace and the source drift apart.
 
 ## What you need
 
@@ -250,6 +266,9 @@ drives: the colour clock counted out of the PLL clock and CLK2 rebuilt from
 D7/D6 wherever the die drove them, with A5-A0 beneath; the chroma waveform's
 phase for every hue, measured against the burst's; and the pulse widths on
 both sound pins, for both settings of `AUDIO_STEREO` at once.
+
+`run.py` runs it over every console-wired trace as part of the suite, so this
+is only for looking at one on its own:
 
 ```bash
 iverilog -g2005 -I rtl -s tb_board -o tb_board.vvp sim/tb_board.v rtl/*.v
@@ -501,7 +520,11 @@ die's own divider and counters, not just its pads
 
 **Inputs**
 
-- **VBLANK D7 grounds the paddle inputs**, which then read as zero.
+- **VBLANK D7 grounds the paddle inputs**, which then read as zero. This one
+  is read off the die rather than confirmed by a trace: `collisions` writes
+  VBLANK and reads the input ports, but the committed recording stops before
+  that section (see *Quick start*), so no trace in the set yet writes VBLANK
+  or VSYNC with anything but `$00`.
 
 ## Known gaps
 
@@ -515,6 +538,13 @@ die's own divider and counters, not just its pads
   parameter; on an unmodified console it is inaudible either way.
 - Nothing drives the joystick or console switches. Sim2600 holds I0-I5 high,
   so the trigger latch has never been exercised.
+- **No test cartridge writes VSYNC, or VBLANK's D1.** None of them builds a
+  proper frame, so in the committed set `vsync_r` and `vblank_r` are always
+  zero: the composite sync inversion that makes the vertical serrations, the
+  VBLANK half of blanking, and the burst suppression VBLANK causes are covered
+  only by the Donkey Kong traces under `traces/local/`, which are not
+  committed. Closing that costs a handful of lines in one cartridge and one
+  re-recording of it.
 - One die revision. There are at least twelve NTSC TIA revisions with
   observable differences, and Sim2600's netlist is the 10444D.
 - The board wrapper has been simulated, synthesised with Yosys

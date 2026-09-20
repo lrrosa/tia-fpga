@@ -23,6 +23,30 @@ CXM0P, CXM1P, CXP0FB, CXP1FB = 0x30, 0x31, 0x32, 0x33
 CXM0FB, CXM1FB, CXBLPF, CXPPMM = 0x34, 0x35, 0x36, 0x37
 INPT0, INPT1, INPT2, INPT3, INPT4, INPT5 = 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D
 
+# --------------------------------------------------------------- the beam
+HALF_CLOCKS_PER_LINE = 456      # 228 colour clocks, recorded twice each
+CYCLES_PER_LINE = 76            # the same line, three colour clocks to a cycle
+
+
+def wsync(a):
+    """STA WSYNC, and the stall that comes with it.
+
+    WSYNC holds RDY low until the start of the next line, so whatever the CPU
+    was doing before one, after it the CPU is at a line boundary. Counting
+    that here is what makes a recording length a calculation instead of a
+    guess: code between two WSYNCs that overruns a line pushes the second one
+    a line later, which "one line per WSYNC" misses, and the trace then stops
+    before the end of the cartridge.
+    """
+    a.sta_zp(WSYNC)
+    a.add_cycles(-a.cycles % CYCLES_PER_LINE)
+
+
+def half_clocks(a, margin=2):
+    """How long a trace has to be to cover everything the cartridge does."""
+    lines = -(-a.cycles // CYCLES_PER_LINE) + margin
+    return lines * HALF_CLOCKS_PER_LINE
+
 
 def cartridge_start(a, settle_lines=3):
     """What every cartridge does first, with one deliberate side effect.
@@ -47,5 +71,9 @@ def cartridge_start(a, settle_lines=3):
     a.sta_zpx(0x00)
     a.dex()
     a.bpl("clear")
+    # X counts $7F down to $00, so the loop runs 128 times. One pass with the
+    # branch not taken is already in the static count; the other 127 each cost
+    # STA zp,X 4 + DEX 2 + BPL taken 3.
+    a.add_cycles(127 * 9)
     for _ in range(settle_lines):
-        a.sta_zp(WSYNC)
+        wsync(a)

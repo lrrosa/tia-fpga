@@ -106,7 +106,7 @@ Two ways to get the remaining pins back:
    at 1.8 V. LVC parts run down to 1.65 V and their inputs stay 5 V tolerant, so
    this works — it just adds a rail. This is the cheapest way to the paddles.
 2. **Drop the module and put a bare FPGA on the board.** A part in a TQFP-100
-   gives ~78 I/O against the module's 29, which ends the pin shortage outright,
+   gives about 80 I/O against the module's 29, which ends the pin shortage outright,
    removes U5, brings Φ2 back and makes the paddles possible — and collapses a
    ~20 mm tall stack into a 1 mm chip, which matters if this has to live inside
    a closed console. It costs fine-pitch soldering and your own configuration

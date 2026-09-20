@@ -8,6 +8,12 @@ SPDX-License-Identifier: CERN-OHL-S-2.0
     python run.py traces/local/donkeykong-power-on.trace
     python run.py --debug --from 680 --to 700 traces/...   # dump the guts
 
+Every trace goes through tb_trace, which checks the core's own pins, and the
+console-wired ones go through tb_board as well, which checks what rtl/tia_board.v
+puts around it -- the rebuilt colour clock and PHI2, the data bus, the chroma
+phases and the pulse-width sound pins. tb_board needs the console's wiring of
+PHI2, so it only sees the traces under a phi2/ directory.
+
 Exits non-zero if any trace fails, so it works as a pre-commit check.
 """
 
@@ -66,6 +72,8 @@ def main():
     ap.add_argument("--first", type=int, default=20,
                     help="how many mismatches to describe in detail")
     ap.add_argument("--quiet", action="store_true", help="summary only")
+    ap.add_argument("--no-board", action="store_true",
+                    help="skip the board wrapper check (tb_board.v)")
     args = ap.parse_args()
 
     # Sim2600's own wiring of CLK2 first, then the console's (traces/phi2/).
@@ -77,36 +85,57 @@ def main():
     if not traces:
         sys.exit("no traces. Make one with gen_trace.py -- see README.md.")
 
+    # tb_board rebuilds PHI2 from the PHI0 the board makes itself, so it only
+    # means anything against a trace recorded with the console's wiring.
+    board_traces = [] if (args.debug or args.no_board) else [
+        t for t in traces if os.path.basename(os.path.dirname(t)) == "phi2"]
+
     tmp = tempfile.mkdtemp(prefix="tia-sim-")
     vvp_file = os.path.join(tmp, "tb.vvp")
     tb = "tb_debug" if args.debug else "tb_trace"
     build(tb, os.path.join(HERE, tb + ".v"), vvp_file)
+    board_vvp = os.path.join(tmp, "tb_board.vvp")
+    if board_traces:
+        build("tb_board", os.path.join(HERE, "tb_board.v"), board_vvp)
 
-    failures = 0
-    for trace in traces:
+    def replay(label, vvp, trace, extra):
         print("=" * 70)
-        print(trace)
+        print("%s%s" % (label, trace))
         print("=" * 70)
-        cmd = [find_tool("vvp"), vvp_file, "+trace=" + trace]
-        if args.align is not None:
-            cmd.append("+align=%d" % args.align)
-        if args.debug:
-            cmd += ["+from=%d" % args.dfrom, "+to=%d" % args.dto]
-        else:
-            cmd.append("+first=%d" % args.first)
-            if args.quiet:
-                cmd.append("+quiet")
-        out = subprocess.run(cmd, capture_output=True, text=True)
+        out = subprocess.run([find_tool("vvp"), vvp, "+trace=" + trace] + extra,
+                             capture_output=True, text=True)
         sys.stdout.write(out.stdout)
         sys.stderr.write(out.stderr)
-        if not args.debug and "PASS" not in out.stdout:
-            failures += 1
+        # A testbench ends with $finish, so vvp's exit code says nothing about
+        # the verdict: read it out of the output.
+        return "PASS" in out.stdout
+
+    runs = failures = 0
+    for trace in traces:
+        extra = []
+        if args.align is not None:
+            extra.append("+align=%d" % args.align)
+        if args.debug:
+            extra += ["+from=%d" % args.dfrom, "+to=%d" % args.dto]
+        else:
+            extra.append("+first=%d" % args.first)
+            if args.quiet:
+                extra.append("+quiet")
+        ok = replay("core: " if not args.debug else "", vvp_file, trace, extra)
+        if not args.debug:
+            runs += 1
+            failures += not ok
+
+    for trace in board_traces:
+        runs += 1
+        failures += not replay("board: ", board_vvp, trace, [])
 
     shutil.rmtree(tmp, ignore_errors=True)
 
     if not args.debug:
         print()
-        print("%d of %d traces passed" % (len(traces) - failures, len(traces)))
+        print("%d of %d replays passed (%d traces, %d of them through the board)"
+              % (runs - failures, runs, len(traces), len(board_traces)))
     return 1 if failures else 0
 
 

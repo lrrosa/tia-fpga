@@ -60,7 +60,11 @@ class Netlist(object):
         if name in self.index:
             return self.index[name]
         if re.fullmatch(r"N?\d+", name):
-            return int(name.lstrip("N"))
+            w = int(name.lstrip("N"))
+            if not 0 <= w < len(self.names):
+                sys.exit("wire %s is out of range: the TIA netlist has %d"
+                         % (name, len(self.names)))
+            return w
         sys.exit("no wire called %s" % name)
 
     def nm(self, w):
@@ -136,9 +140,17 @@ def cmd_loads(net, args):
 def cmd_waves(net, args):
     import numpy as np
     bits = np.load(args.probe, mmap_mode="r")
-    rows = [l.split() for l in open(args.trace) if not l.startswith("#")]
+    with open(args.trace) as f:
+        rows = [l.split() for l in f if not l.startswith("#")]
+    # Column 13 is blk_low: a scanline starts where blanking comes on.
     starts = [i for i in range(1, len(rows)) if rows[i][13] == "1" and rows[i - 1][13] == "0"]
+    if not 0 <= args.line < len(starts) - 1:
+        sys.exit("--line %d is not in this trace: it holds %d whole scanlines (0..%d)"
+                 % (args.line, max(0, len(starts) - 1), max(0, len(starts) - 2)))
     a, b = starts[args.line], starts[args.line + 1]
+    if b >= bits.shape[0]:
+        sys.exit("the probe covers %d records but scanline %d ends at %d -- "
+                 "record it with a larger --count" % (bits.shape[0], args.line, b))
     print("scanline %d: records %d..%d" % (args.line, a, b))
     for name in args.wires:
         w = net.wire(name)

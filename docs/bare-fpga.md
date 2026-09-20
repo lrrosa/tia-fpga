@@ -58,7 +58,7 @@ provide those:
 | | |
 |---|---|
 | I/O | **80** (against the module's 29) |
-| Logic | 1280 LUT4 — the TIA needs ~311 FF and 500–800 LUT |
+| Logic | 1280 LUT4 — this core synthesises to 514 FF and ~740 LUT (`fpga/check_synth.py`) |
 | PLL | 1 — needed to synthesise the 15 chroma phases |
 | Configuration | **internal flash**, instant-on, no external config chip |
 | Supply | **single 2.375–3.465 V**, internal core regulator, no second LDO |

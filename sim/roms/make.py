@@ -92,7 +92,8 @@ def main():
                     failed.append(name)
                     print("FAILED %s:\n%s" % (name, out))
                 else:
-                    print("done %s: %s" % (name, out.strip().splitlines()[-1]))
+                    tail = out.strip().splitlines()
+                    print("done %s: %s" % (name, tail[-1] if tail else "(no output)"))
         time.sleep(1)
 
     print("%d traces in %.0f s" % (len(jobs) - len(failed), time.time() - start))

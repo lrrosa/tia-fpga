@@ -118,7 +118,7 @@ module tb_trace;
     integer quiet, forced_align, stop, warm_after;
     integer phi2_votes, k;
     reg     phi2_wiring = 1'b0;
-    integer f_ph0, f_rdy, f_sync, f_lum, f_col, f_blk, f_dbdrv;
+    integer f_ph0, f_rdy, f_sync, f_lum, f_col, f_blk, f_dbdrv, f_au0, f_au1;
     reg [8*512-1:0] trace_path;   // Windows paths get long
     reg          detail;
     reg          dumping = 1'b0;
@@ -157,7 +157,7 @@ module tb_trace;
         begin
             warm = first_line_start(start > warm_after ? start : warm_after);
             f_ph0 = -1; f_rdy = -1; f_sync = -1; f_lum = -1;
-            f_col = -1; f_blk = -1; f_dbdrv = -1;
+            f_col = -1; f_blk = -1; f_dbdrv = -1; f_au0 = -1; f_au1 = -1;
             m_ph0 = 0; m_rdy = 0; m_sync = 0; m_lum = 0; m_col = 0;
             m_blk = 0; m_blkinv = 0; m_au0 = 0; m_au1 = 0; m_dbdrv = 0;
             compared = 0; shown = 0;
@@ -198,8 +198,8 @@ module tb_trace;
                 if (col       !== t_col[k])  begin m_col  = m_col  + 1; note(k, f_col);  end
                 if (blank     !== t_blk[k])  begin m_blk  = m_blk  + 1; note(k, f_blk);  end
                 if (blank     === t_blk[k])   m_blkinv = m_blkinv + 1;
-                if (au0       !== t_au0[k])   m_au0   = m_au0   + 1;
-                if (au1       !== t_au1[k])   m_au1   = m_au1   + 1;
+                if (au0       !== t_au0[k])  begin m_au0  = m_au0  + 1; note(k, f_au0);  end
+                if (au1       !== t_au1[k])  begin m_au1  = m_au1  + 1; note(k, f_au1);  end
                 if (dbdrv_rtl !== t_dbdrv[k]) begin m_dbdrv = m_dbdrv + 1; note(k, f_dbdrv); end
 
                 if (detail && shown < first_n &&
@@ -324,11 +324,16 @@ module tb_trace;
         $display("    au0       %0d", m_au0);
         $display("    au1       %0d", m_au1);
         $display("    dbdrv     %0d", m_dbdrv);
-        $display("first mismatch record: ph0 %0d  rdy %0d  sync %0d  blank %0d  lum %0d  col %0d  dbdrv %0d",
-                 f_ph0, f_rdy, f_sync, f_blk, f_lum, f_col, f_dbdrv);
+        $display("first mismatch record: ph0 %0d  rdy %0d  sync %0d  blank %0d  lum %0d  col %0d  dbdrv %0d  au0 %0d  au1 %0d",
+                 f_ph0, f_rdy, f_sync, f_blk, f_lum, f_col, f_dbdrv, f_au0, f_au1);
 
-        if (m_sync == 0 && m_lum == 0 && m_col == 0 &&
-            m_ph0 == 0 && m_rdy == 0 && m_dbdrv == 0)
+        // Every pin the trace records, with no exception: a counter that is
+        // printed but not tested here is a pin nobody is checking. BLK and
+        // the two sound pads were once left out, and an inverted audio DAC
+        // still reported PASS.
+        if (m_sync == 0 && m_lum == 0 && m_col == 0 && m_blk == 0 &&
+            m_ph0 == 0 && m_rdy == 0 && m_dbdrv == 0 &&
+            m_au0 == 0 && m_au1 == 0)
             $display("PASS");
         else
             $display("FAIL");

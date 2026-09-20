@@ -59,6 +59,30 @@ RELATIVE = {
     "bcc": 0x90, "bcs": 0xB0, "bne": 0xD0, "beq": 0xF0,
 }
 
+# ---------------------------------------------------------------------------
+# Cycle counts. A test cartridge has to say how many scanlines to record, and
+# that is a calculation, not a guess: count what the code costs and let WSYNC
+# round up to the next line (see tia.py).
+#
+# What is counted here is the STATIC cost -- one pass, branch not taken, no
+# page crossed. The two things that depend on what the program actually does,
+# a loop's trip count and a taken branch, are the caller's to add with
+# add_cycles(), because only the caller knows them.
+IMPLIED_CYCLES = {"brk": 7, "pha": 3, "php": 3, "pla": 4, "plp": 4,
+                  "rts": 6, "rti": 6}      # every other implied opcode is 2
+MODE_CYCLES = {"imm": 2, "zp": 3, "zpx": 4, "abs": 4, "absx": 4, "absy": 4}
+RMW = ("inc", "dec", "asl", "lsr")         # read, modify, write: two cycles more
+
+
+def _cycles(name, suffix):
+    n = MODE_CYCLES[suffix]
+    if name in RMW:
+        n += 2
+    elif name == "sta" and suffix in ("absx", "absy"):
+        n += 1      # a store always pays the extra cycle an indexed load
+                    # only pays when the index crosses a page
+    return n
+
 
 class AsmError(Exception):
     pass
@@ -70,10 +94,20 @@ class Asm(object):
         self.code = bytearray()
         self.labels = {}
         self.fixups = []            # (offset in code, label, "rel" | "abs")
+        self.cycles = 0             # CPU cycles the code costs, as written
 
     @property
     def pc(self):
         return self.org + len(self.code)
+
+    def add_cycles(self, n):
+        """Record cycles the static count cannot know.
+
+        Every emitter counts one pass with the branch not taken, so a loop
+        that runs N times, or a WSYNC that stalls to the next line, adds the
+        difference here.
+        """
+        self.cycles += n
 
     def label(self, name):
         if name in self.labels:
@@ -91,21 +125,23 @@ class Asm(object):
         self.code.append(opcode)
         self.fixups.append((len(self.code), target, "rel"))
         self.code.append(0)
+        self.cycles += 2            # not taken; a taken branch costs one more
 
-    def _absolute_label(self, opcode, target):
+    def _absolute_label(self, opcode, target, cycles):
         self.code.append(opcode)
         self.fixups.append((len(self.code), target, "abs"))
         self.code.extend(b"\x00\x00")
+        self.cycles += cycles
 
     def jmp(self, target):
-        self._absolute_label(0x4C, target)
+        self._absolute_label(0x4C, target, 3)
 
     def jsr(self, target):
-        self._absolute_label(0x20, target)
+        self._absolute_label(0x20, target, 6)
 
     def lda_absx_label(self, target):
         """LDA table,X with a label for the table."""
-        self._absolute_label(0xBD, target)
+        self._absolute_label(0xBD, target, 4)
 
     # -- everything is resolved here -----------------------------------------
     def build(self, reset, size=4096, fill=0xFF):
@@ -137,13 +173,14 @@ class Asm(object):
         return bytes(rom)
 
 
-def _implied(opcode):
+def _implied(opcode, cycles):
     def emit(self):
         self.code.append(opcode)
+        self.cycles += cycles
     return emit
 
 
-def _operand(opcode, width):
+def _operand(opcode, width, cycles):
     def emit(self, value):
         if not 0 <= value < (1 << (8 * width)):
             raise AsmError("operand $%X does not fit in %d byte(s)" % (value, width))
@@ -151,6 +188,7 @@ def _operand(opcode, width):
         self.code.append(value & 0xFF)
         if width == 2:
             self.code.append((value >> 8) & 0xFF)
+        self.cycles += cycles
     return emit
 
 
@@ -161,12 +199,13 @@ def _relative(opcode):
 
 
 for _name, _op in IMPLIED.items():
-    setattr(Asm, _name, _implied(_op))
+    setattr(Asm, _name, _implied(_op, IMPLIED_CYCLES.get(_name.split("_")[0], 2)))
 for _suffix, _table, _width in (("imm", IMMEDIATE, 1), ("zp", ZEROPAGE, 1),
                                 ("zpx", ZEROPAGE_X, 1), ("abs", ABSOLUTE, 2),
                                 ("absx", ABSOLUTE_X, 2), ("absy", ABSOLUTE_Y, 2)):
     for _name, _op in _table.items():
-        setattr(Asm, "%s_%s" % (_name, _suffix), _operand(_op, _width))
+        setattr(Asm, "%s_%s" % (_name, _suffix),
+                _operand(_op, _width, _cycles(_name, _suffix)))
 for _name, _op in RELATIVE.items():
     setattr(Asm, _name, _relative(_op))
 
@@ -186,4 +225,6 @@ if __name__ == "__main__":
     want = "A9 12 85 02 CA D0 FD 4C 00 F0"
     assert got == want, (got, want)
     assert rom[0xFFC:0xFFE] == b"\x00\xF0"
+    # LDA# 2 + STA zp 3 + DEX 2 + BNE 2 (not taken) + JMP 3
+    assert a.cycles == 12, a.cycles
     print("tinyasm self-check passed:", got)
