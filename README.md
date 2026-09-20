@@ -400,11 +400,12 @@ machine it is plugged into.
       6507's Φ1; `sim/patches/sim2600-phi2.patch` fixes that and
       `sim/traces/phi2/` holds the re-recorded set
 - [x] Synthesis check: Yosys `synth_gowin` with no warnings — the core is
-      514 flip-flops and 740 LUTs, the whole board top 622 and 705, under
+      516 flip-flops and 722 LUTs, the whole board top 624 and 698, under
       10 per cent of the GW1NR-9 (`fpga/check_synth.py`)
 - [x] Gowin EDA build (V1.9.11.03 Education): bitstream, no setup or hold
-      violations at the slow corner, 60.4 MHz Fmax against the 57.27 MHz
-      clock (`fpga/build_gowin.tcl`)
+      violations at the slow corner over 3,478 paths, 73.1 MHz Fmax against
+      the 57.27 MHz clock (`fpga/build_gowin.tcl`). Place and route varies a
+      few MHz between runs
 - [x] Stretched players reset mid-copy, Cosmic Ark and HMOVE pulses in the
       visible line, with the console's wiring — every trace matches
 - [ ] Paddle circuit (still needs pins, see above)

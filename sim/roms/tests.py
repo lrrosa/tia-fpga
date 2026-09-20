@@ -415,6 +415,59 @@ def vdel():
     return a.build(reset="reset"), half_clocks(a)
 
 
+# ---------------------------------------------------- the vertical interval
+def vertical():
+    """VSYNC and VBLANK's blanking bit, set and cleared in mid picture.
+
+    No other cartridge here builds a frame, so without this one VSYNC and
+    VBLANK D1 are only ever written as zero and three things go unchecked:
+    the composite sync inversion that makes the vertical serrations, the
+    VBLANK half of blanking, and whether the die acts on either bit where it
+    is written or waits for a line boundary. The writes therefore land in the
+    middle of the visible line, stepped through the phases as everything else
+    here is, and there is a playfield and two players on screen so that
+    blanking has something to take away.
+    """
+    a = Asm()
+    cartridge_start(a)
+    poke(a, COLUPF, 0x4E)
+    poke(a, COLUP0, 0x1A)
+    poke(a, COLUP1, 0x7C)
+    poke(a, PF0, 0xF0)
+    poke(a, PF1, 0xA5)
+    poke(a, PF2, 0x5A)
+    poke(a, GRP0, 0xFF)
+    poke(a, GRP1, 0xFF)
+    wsync(a)
+    delay(a, 6)
+    a.sta_zp(RESP0)
+    delay(a, 3)
+    a.sta_zp(RESP1)
+    wsync(a)
+
+    a.label("frame")
+    for register in (VSYNC, VBLANK):
+        for step in (5, 6, 7, 8):
+            delay(a, step)
+            poke(a, register, 0x02)
+            wait_lines(a, 3)
+            delay(a, step)
+            poke(a, register, 0x00)
+            wait_lines(a, 3)
+    # And the way a real frame does it: VBLANK on, three lines of VSYNC
+    # inside it, then both off again.
+    poke(a, VBLANK, 0x02)
+    wait_lines(a, 2)
+    poke(a, VSYNC, 0x02)
+    wait_lines(a, 3)
+    poke(a, VSYNC, 0x00)
+    wait_lines(a, 2)
+    poke(a, VBLANK, 0x00)
+    wait_lines(a, 2)
+    a.jmp("frame")
+    return a.build(reset="reset"), half_clocks(a)
+
+
 # --------------------------------------------------------- resets in HBLANK
 def resets_hblank():
     """RESP0, RESM0 and RESBL at every phase from the start of HBLANK to just past it.
@@ -465,4 +518,5 @@ TESTS = {
     "audio": audio,
     "audio_modes": audio_modes,
     "vdel": vdel,
+    "vertical": vertical,
 }

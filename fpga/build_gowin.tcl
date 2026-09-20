@@ -21,7 +21,7 @@
 #     openFPGALoader -b tangnano9k -f impl/pnr/tia_fpga.fs
 #
 # Checked with Gowin EDA V1.9.11.03 Education: no setup or hold violations at
-# the slow corner, 60.4 MHz Fmax against the 57.27 MHz clock. When the sources'
+# the slow corner, 73.1 MHz Fmax against the 57.27 MHz clock. When the sources'
 # own path has spaces in it, place and route prints two CM1010 "Unknown option
 # '-'" warnings, from how its command line is built; the constraint files are
 # still read whole, and from a path without spaces there are no warnings.

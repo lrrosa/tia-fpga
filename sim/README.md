@@ -55,7 +55,7 @@ left out, so an inverted audio DAC still reported a match.
 | trace | what it exercises | half clocks scored | Sim2600's wiring | console's wiring |
 |---|---|---:|:---:|:---:|
 | `local/donkeykong-boot-to-picture` | a real game, power-on to its first picture | 51,657 | match | match |
-| `local/donkeykong-power-on` | the first 6,000 half clocks, both RSYNCs | 3,657 | match | — |
+| `local/donkeykong-power-on` | the first 6,000 half clocks, both RSYNCs | 3,657 | match | not recorded |
 | `playfield` | every CTRLPF mode, mid-line PF writes | 61,359 | match | match |
 | `players` | every NUSIZ mode at all four sub-count phases | 49,047 | match | match |
 | `missiles` | widths, copies, RESMP at every player size | 58,167 | match | match |
@@ -64,8 +64,17 @@ left out, so an inverted audio DAC still reported a match.
 | `hmove` | all sixteen values, HMOVE late and mid-line, Cosmic Ark | 34,455 | match | match |
 | `resets_hblank` | RESP0 at three sizes, RESM0 and RESBL, at every phase of HBLANK | 87,351 | match | match |
 | `vdel` | VDELP0 and VDELP1 in all four combinations | 20,775 | match | match |
+| `vertical` | VSYNC and VBLANK D1, set and cleared in mid picture | 32,175 | match | match |
 | `audio` | the volume DAC, and every AUDC mode on both channels | 92,823 | match | match |
 | `audio_modes` | each AUDC mode for 80 ticks, the 9-bit polynomial for a whole period, the divider | 459,447 | match | match |
+
+`donkeykong-power-on` is the same cartridge from the same start as
+`donkeykong-boot-to-picture`, just stopped after 6,000 half clocks, and
+Sim2600 is deterministic — so it is that trace's first 6,000 records, byte for
+byte. It earns its place as a smoke test that replays in seconds rather than a
+minute. Recording it a second time with the console's wiring would score those
+6,000 half clocks twice, so it is not recorded there; that is what the blank
+cell means, not a mismatch.
 
 The suite reports FAIL on a single mismatched half clock, with no tolerance
 anywhere, so a regression on any pin of any trace shows at once.
@@ -407,6 +416,18 @@ implements it.
 
 **The picture**
 
+- **VBLANK does not blank where it is written, and VSYNC does invert there.**
+  VBLANK's bit settles a half clock after the write strobe takes it, and
+  blanking latches it on the falling colour clock edge — the same edge HBLANK
+  runs on, which is the tell that both arrive at one latch. A mid-line write
+  therefore shows at the second falling edge at or after it: two half clocks
+  later with the console's wiring of CLK2, three with Sim2600's, and it is
+  that difference, not the delay, that identifies the rule. VSYNC has no such
+  latch: written in mid line, the sync pad inverts on that same half clock
+  with either wiring. No game will show you this — Donkey Kong changes VBLANK
+  D1 twice in 54,000 half clocks and both are inside blanking, where the bit
+  cannot be seen. It took the `vertical` cartridge writing both registers in
+  the middle of the visible line.
 - **The playfield and blanking reach the pads directly on the falling edge;
   objects and the colour registers go through a latch on it.** Latching the
   playfield too puts it a colour clock right of the die and lets the last pixel
@@ -546,13 +567,11 @@ die's own divider and counters, not just its pads
 - Nothing drives the joystick or console switches. Sim2600 holds I0-I5 high,
   so the trigger latch has never been exercised: `collisions` sets VBLANK D6
   and reads INPT4/INPT5, but with both pads high there is nothing to latch.
-- **No test cartridge writes VSYNC, or VBLANK's D1.** None of them builds a
-  proper frame, so in the committed set `vsync_r` and `vblank_r` are always
-  zero: the composite sync inversion that makes the vertical serrations, the
-  VBLANK half of blanking, and the burst suppression VBLANK causes are covered
-  only by the Donkey Kong traces under `traces/local/`, which are not
-  committed. Closing that costs a handful of lines in one cartridge and one
-  re-recording of it.
+- **The colour burst window is not on any pin**, so no trace can score it.
+  `cburst` was placed from the probed die instead (see *The picture*), and
+  VBLANK's suppression of the burst with it. Everything else VBLANK does —
+  the BLK pin, luminance and colour going to black — the `vertical` cartridge
+  covers.
 - One die revision. There are at least twelve NTSC TIA revisions with
   observable differences, and Sim2600's netlist is the 10444D.
 - The board wrapper has been simulated, synthesised with Yosys

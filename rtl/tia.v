@@ -470,13 +470,40 @@ module tia (
         .audc (audc1), .audf (audf1), .audv (audv1), .out (au1));
 
     // ========================================================= colour output
-    wire blanked = hblank | vblank_r;
+    // VBLANK does not blank where it is written. Its bit settles a half clock
+    // after the write strobe takes it, and blanking latches it on the falling
+    // colour clock edge -- the same edge the horizontal counter's HBLANK runs
+    // on, which is the tell that the two arrive at one latch. A mid-line
+    // VBLANK write therefore shows at the SECOND falling edge at or after the
+    // write, counting the write's own half clock if it falls on one: two half
+    // clocks later with the console's wiring of CLK2, three with Sim2600's.
+    // That difference is what tells the rule apart from a fixed delay, and it
+    // is what the `vertical` trace was written to catch -- the core blanked
+    // where the write landed and was early on both wirings.
+    //
+    // VSYNC is not like this. Its bit reaches the sync pad from the same half
+    // clock the strobe begins, with no latch in between (see sync_low below),
+    // so the two vertical controls are not symmetrical on the die.
+    reg vbl_d, vblank_q;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            vbl_d    <= 1'b0;
+            vblank_q <= 1'b0;
+        end else begin
+            if (ce_any)  vbl_d    <= vblank_r;
+            if (ce_fall) vblank_q <= vbl_d;
+        end
+    end
+
+    wire blanked = hblank | vblank_q;
     assign blank = blanked;
 
     // The colour pad carries the burst on every line except those VBLANK
     // blanks: in the probed die it toggles through the burst window on all
-    // the visible lines and on none of the vertically blanked ones.
-    assign cburst = hc_cburst & ~vblank_r;
+    // the visible lines and on none of the vertically blanked ones. No pin
+    // shows the burst, so where in the line VBLANK stops it cannot be scored;
+    // it takes the same latched bit blanking does, one bit feeding one latch.
+    assign cburst = hc_cburst & ~vblank_q;
 
     // Objects and the colour registers reach the pads through a latch on the
     // falling colour clock edge. The playfield and blanking do not: both are
@@ -548,7 +575,10 @@ module tia (
     assign lum = colour[3:1];
 
     // Composite sync: VSYNC inverts the horizontal sync pulse train, which is
-    // what produces the serrations during vertical retrace.
+    // what produces the serrations during vertical retrace. Straight off the
+    // register, with no latch: written in mid line, the pad inverts on that
+    // half clock and the `vertical` trace matches on both wirings. Compare
+    // VBLANK above, which waits for the blanking latch.
     assign sync_low = hsync ^ vsync_r;
 
     // ================================================================= reads
