@@ -76,6 +76,8 @@ module tb_board;
 
     // ------------------------------------------------------------ statistics
     integer m_clk0, m_clk2, m_ph0, m_rdy, m_sync, m_blk, m_lum, m_dhi, m_dlo, n_reads;
+    integer m_paddle, n_paddle;
+    reg     paddle;
     integer m_leak, m_phase, m_burst, n_edges, n_colour;
     integer m_mono, m_stereo, m_overlap, n_frames;
     integer warm, warm_after, k;
@@ -236,7 +238,7 @@ module tb_board;
         warm = first_line_start(warm_after);
 
         m_clk0 = 0; m_clk2 = 0; m_ph0 = 0; m_rdy = 0; m_sync = 0; m_blk = 0; m_lum = 0;
-        m_dhi = 0; m_dlo = 0; n_reads = 0;
+        m_dhi = 0; m_dlo = 0; n_reads = 0; m_paddle = 0; n_paddle = 0;
         m_leak = 0; m_phase = 0; m_burst = 0; n_edges = 0; n_colour = 0;
         m_mono = 0; m_stereo = 0; m_overlap = 0; n_frames = 0;
 
@@ -272,10 +274,25 @@ module tb_board;
 
                 // Where the die drives D7/D6, the board must drive the same,
                 // and A5..A0 underneath.
+                //
+                // Except D7 on the four paddle registers. This board has no
+                // pins for INPT0-INPT3 -- they are what the pin budget ran
+                // out on -- so tia_board.v feeds the core zeros, which is what
+                // the die reads with nothing plugged in. Sim2600 holds every
+                // input pad high, as though a charged paddle were connected,
+                // so there the die answers 1 and this board cannot. Counted
+                // and printed, not scored: a pin that is missing by design is
+                // not a pin that is wrong.
                 if (t_dbdrv[k] != 4'd0) begin
+                    paddle = (t_ab[k][3:0] >= 4'h8) && (t_ab[k][3:0] <= 4'hB);
                     n_reads = n_reads + 1;
-                    if (d_oe !== 1'b1 || d_out[7] !== t_dbdrv[k][3] || d_out[6] !== t_dbdrv[k][1])
+                    if (paddle) n_paddle = n_paddle + 1;
+                    if (d_oe !== 1'b1 || d_out[6] !== t_dbdrv[k][1])
                         m_dhi = m_dhi + 1;
+                    else if (d_out[7] !== t_dbdrv[k][3]) begin
+                        if (paddle) m_paddle = m_paddle + 1;
+                        else        m_dhi    = m_dhi    + 1;
+                    end
                     if (d_out[5:0] !== t_ab[k])
                         m_dlo = m_dlo + 1;
                 end
@@ -293,6 +310,8 @@ module tb_board;
         $display("    lum pins           %0d", m_lum);
         $display("    D7/D6 on reads     %0d   (of %0d records driven)", m_dhi, n_reads);
         $display("    D5..D0 on reads    %0d", m_dlo);
+        $display("    paddle reads       %0d of %0d differ   (INPT0-3: no pins on this board)",
+                 m_paddle, n_paddle);
         $display("    chroma leaks       %0d", m_leak);
         $display("    chroma phase       %0d   (of %0d edges)   burst moved %0d", m_phase, n_edges, m_burst);
         $display("    sound mono         %0d   (of %0d frames)", m_mono, n_frames);

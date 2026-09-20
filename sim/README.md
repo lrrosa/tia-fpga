@@ -56,16 +56,16 @@ left out, so an inverted audio DAC still reported a match.
 |---|---|---:|:---:|:---:|
 | `local/donkeykong-boot-to-picture` | a real game, power-on to its first picture | 51,657 | match | match |
 | `local/donkeykong-power-on` | the first 6,000 half clocks, both RSYNCs | 3,657 | match | — |
-| `playfield` | every CTRLPF mode, mid-line PF writes | 54,063 | match | match |
-| `players` | every NUSIZ mode at all four sub-count phases | 46,767 | match | match |
-| `missiles` | widths, copies, RESMP at every player size | 55,887 | match | match |
-| `ball` | widths at every phase, RESBL retriggering, VDELBL | 44,031 | match | match |
-| `collisions` | everything overlapping, all eight CX reads, input ports | 34,911 | match | match |
-| `hmove` | all sixteen values, HMOVE late and mid-line, Cosmic Ark | 28,983 | match | match |
-| `resets_hblank` | RESP0 at three sizes, RESM0 and RESBL, at every phase of HBLANK | 85,071 | match | match |
-| `vdel` | VDELP0 and VDELP1 in all four combinations | 17,583 | match | match |
-| `audio` | the volume DAC, and every AUDC mode on both channels | 90,543 | match | match |
-| `audio_modes` | each AUDC mode for 80 ticks, the 9-bit polynomial for a whole period, the divider | 457,167 | match | match |
+| `playfield` | every CTRLPF mode, mid-line PF writes | 61,359 | match | match |
+| `players` | every NUSIZ mode at all four sub-count phases | 49,047 | match | match |
+| `missiles` | widths, copies, RESMP at every player size | 58,167 | match | match |
+| `ball` | widths at every phase, RESBL retriggering, VDELBL | 46,311 | match | match |
+| `collisions` | everything overlapping, all eight CX reads, input ports | 43,575 | match | match |
+| `hmove` | all sixteen values, HMOVE late and mid-line, Cosmic Ark | 34,455 | match | match |
+| `resets_hblank` | RESP0 at three sizes, RESM0 and RESBL, at every phase of HBLANK | 87,351 | match | match |
+| `vdel` | VDELP0 and VDELP1 in all four combinations | 20,775 | match | match |
+| `audio` | the volume DAC, and every AUDC mode on both channels | 92,823 | match | match |
+| `audio_modes` | each AUDC mode for 80 ticks, the 9-bit polynomial for a whole period, the divider | 459,447 | match | match |
 
 The suite reports FAIL on a single mismatched half clock, with no tolerance
 anywhere, so a regression on any pin of any trace shows at once.
@@ -266,6 +266,16 @@ drives: the colour clock counted out of the PLL clock and CLK2 rebuilt from
 D7/D6 wherever the die drove them, with A5-A0 beneath; the chroma waveform's
 phase for every hue, measured against the burst's; and the pulse widths on
 both sound pins, for both settings of `AUDIO_STEREO` at once.
+
+One thing it deliberately does not score: **D7 on reads of INPT0-INPT3**. The
+board has no pins for the four paddles, so `tia_board.v` feeds the core zeros,
+which is what the die reads with nothing plugged in — while Sim2600 holds
+every input pad high, as though a charged paddle were connected. On those
+reads the die answers 1 and this board cannot. `tb_board` counts and prints
+them (`paddle reads N of M differ`) instead of failing, because a pin that is
+missing by design is not a pin that is wrong. The core itself *is* checked
+there: `tb_trace` feeds it all six input pads from the trace, so its own
+paddle and dump logic is scored like everything else.
 
 `run.py` runs it over every console-wired trace as part of the suite, so this
 is only for looking at one on its own:
@@ -520,11 +530,8 @@ die's own divider and counters, not just its pads
 
 **Inputs**
 
-- **VBLANK D7 grounds the paddle inputs**, which then read as zero. This one
-  is read off the die rather than confirmed by a trace: `collisions` writes
-  VBLANK and reads the input ports, but the committed recording stops before
-  that section (see *Quick start*), so no trace in the set yet writes VBLANK
-  or VSYNC with anything but `$00`.
+- **VBLANK D7 grounds the paddle inputs**, which then read as zero. `collisions`
+  writes VBLANK `$00/$40/$80/$C0` and reads all six input ports under each.
 
 ## Known gaps
 
@@ -537,7 +544,8 @@ die's own divider and counters, not just its pads
   so the core follows it and `tia_audio.v` keeps the difference to one
   parameter; on an unmodified console it is inaudible either way.
 - Nothing drives the joystick or console switches. Sim2600 holds I0-I5 high,
-  so the trigger latch has never been exercised.
+  so the trigger latch has never been exercised: `collisions` sets VBLANK D6
+  and reads INPT4/INPT5, but with both pads high there is nothing to latch.
 - **No test cartridge writes VSYNC, or VBLANK's D1.** None of them builds a
   proper frame, so in the committed set `vsync_r` and `vblank_r` are always
   zero: the composite sync inversion that makes the vertical serrations, the
